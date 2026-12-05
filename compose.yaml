@@ -38,7 +38,11 @@ services:
       APP_ANALYTICS_ROLES: ${APP_ANALYTICS_ROLES:-10,100}
       SERVER_PORT: 8082
       SERVER_CONTEXT_PATH: ${SERVER_CONTEXT_PATH:-/new-api-stat-api}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-*}
+      # 本 compose 中前端与后端同源（nginx 把 /new-api-stat-api 反代到 backend），无需跨域；
+      # 默认留空即不启用 CORS。若确有其它源的前端直连本服务，再在此填写精确来源（逗号分隔），
+      # 例如 https://stat.example.com。切勿使用 *：CorsConfig 开启了 allowCredentials，
+      # 通配会回显任意 Origin，使第三方站点可携带用户凭证调用接口。
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       SESSION_TIMEOUT: ${SESSION_TIMEOUT:-30m}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       SESSION_COOKIE_SAME_SITE: ${SESSION_COOKIE_SAME_SITE:-lax}

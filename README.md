@@ -109,7 +109,7 @@ npm run build
 | `SERVER_CONTEXT_PATH` | `/new-api-stat-api` | 服务上下文路径 |
 | `APP_TIME_ZONE` | `Asia/Shanghai` | 统计日期和小时使用的时区 |
 | `APP_ANALYTICS_ROLES` | `10,100` | 允许访问统计 API 的 new-api 角色值，默认管理员/根用户 |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:3001,http://localhost:5173` | 允许的前端来源，逗号分隔 |
+| `CORS_ALLOWED_ORIGINS` | 空（不启用跨域） | 允许的前端来源，逗号分隔，需填精确来源（如 `https://stat.example.com`）。经 nginx 同源反代部署时无需设置；**不要填 `*`**，后端开启了 `allowCredentials`，通配会回显任意 Origin |
 | `SESSION_COOKIE_SECURE` | `false` | HTTPS 部署时应设为 `true` |
 | `SESSION_COOKIE_SAME_SITE` | `lax` | Session Cookie 的 SameSite 属性 |
 | `SWAGGER_ENABLED` | `false` | 是否启用 Swagger/OpenAPI |
