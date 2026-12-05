@@ -2,16 +2,23 @@
 # Docker Compose 专用多阶段构建：Maven 打包 -> JRE 运行。
 # 构建机无需安装 JDK/Maven；最终运行时镜像与 backend/Dockerfile 保持一致。
 # 单独使用请改用 backend/Dockerfile（运行时镜像，需先本地构建并复制 app.jar）。
-
+#
+# 本文件同时兼容两种构建上下文（通过 BUILD_CONTEXT_ROOT 区分，由 compose 传入）：
+#   - context = backend/     （根目录 compose.yaml 一体化部署）：BUILD_CONTEXT_ROOT 留空
+#   - context = 仓库根目录    （deploy/ 下的分离部署）：BUILD_CONTEXT_ROOT=backend/
+#
 # ---- 构建阶段：编译并打包 Spring Boot 可执行 JAR ----
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /build
 
+# 源文件相对路径前缀，默认为空（context 指向 backend/ 本身）
+ARG BUILD_CONTEXT_ROOT=
+
 # 先复制 pom.xml 拉取依赖，利用 Docker 层缓存加速后续构建
-COPY pom.xml ./
+COPY ${BUILD_CONTEXT_ROOT}pom.xml ./
 RUN mvn -B dependency:go-offline
 
-COPY src ./src
+COPY ${BUILD_CONTEXT_ROOT}src ./src
 # 仅匹配 spring-boot 重打包后的可执行 JAR（*.jar.original 不会被匹配）
 RUN mvn -B -DskipTests package \
     && cp target/new-api-stat-api-*.jar app.jar

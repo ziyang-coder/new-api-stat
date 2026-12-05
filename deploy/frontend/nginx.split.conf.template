@@ -1,0 +1,52 @@
+# new-api-stat 前端 nginx 配置（前后端分开部署版）
+#
+# 与 frontend/nginx.conf 的区别：后端地址不写死为 compose 服务名 backend，
+# 而是通过环境变量 BACKEND_UPSTREAM 注入，用于前后端分属不同主机 / 网络 / 编排的部署。
+#
+# 本文件是【模板】：容器启动时由 docker-entrypoint 用 envsubst 只替换 BACKEND_UPSTREAM
+# 一个变量后渲染成 /etc/nginx/conf.d/default.conf，其余 nginx 变量（$host 等）原样保留。
+#
+# 可用变量（docker-compose.split.yaml 或 docker run -e 注入）：
+#   BACKEND_UPSTREAM  后端地址，必须带协议与端口，例如
+#                       http://10.0.0.12:8082          （后端在其它机器 / 其它 compose）
+#                       http://new-api-stat-backend:8082（后端在同一 Docker 网络）
+#
+# 注意：这是模板，含 ${BACKEND_UPSTREAM} 占位符，不要直接交给 nginx。
+server {
+    listen       80;
+    server_name  _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # 后端 API / Swagger / 健康检查等：保留原始 URI 转发
+    location /new-api-stat-api {
+        proxy_pass ${BACKEND_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # 导出 Excel 等大响应不落盘缓冲
+        proxy_buffering off;
+        proxy_read_timeout 120s;
+    }
+
+    # 前端静态资源（index.html 与 assets/）
+    location /new-api-stat/ {
+        alias /usr/share/nginx/html/;
+    }
+
+    # 根路径与不带尾部斜杠的访问均跳转到应用首页
+    location = / {
+        return 302 /new-api-stat/;
+    }
+    location = /new-api-stat {
+        return 302 /new-api-stat/;
+    }
+
+    location / {
+        return 404;
+    }
+}

@@ -181,6 +181,18 @@ docker compose up -d --build
 - 前端默认 `VITE_BASE_PATH=/new-api-stat/`、`VITE_API_BASE_URL=/new-api-stat-api/api`，与 `frontend/nginx.conf` 的 location 前缀对应；如需部署到其它子路径，请同步修改 compose 的 `VITE_BASE_PATH` 与 `frontend/nginx.conf`。
 - 真实凭据只写入 `.env`（已被 .gitignore 忽略）或部署平台的 Secret，切勿提交到仓库。
 
+### 部署脚本：一体 vs 前后端分离
+
+仓库 `deploy/` 目录提供两套脚本，按需选择（均在项目根目录执行）：
+
+| 场景 | 命令 | 说明 |
+| --- | --- | --- |
+| 前后端一起部署（推荐） | `./deploy/all-in-one.sh` | 等价于 `docker compose up -d --build`，附带 `.env` 校验与健康等待 |
+| 前后端分开、同一台机器 | `./deploy/split.sh both` | 两个服务独立，可分别重建/重启 |
+| 前后端分开、不同机器 | `./deploy/split.sh backend` + `./deploy/split.sh frontend --backend-url http://<后端IP>:8082` | 后端机器只跑 backend，前端机器只跑 frontend |
+
+分开部署时，前端的后端地址由容器启动时的 `BACKEND_UPSTREAM` 注入，修改地址只需重启前端容器，无需重新构建镜像。详见 [`deploy/README.md`](deploy/README.md)。
+
 ## 安全说明
 
 - 数据库账号建议使用只读权限。

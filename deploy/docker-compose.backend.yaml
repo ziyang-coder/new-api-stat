@@ -1,0 +1,57 @@
+# =============================================================================
+# new-api-stat —— 后端单侧编排（用于【前后端分开部署】）
+#
+# 只构建/运行 backend（Spring Boot），供独立部署到一台机器时使用。
+# 前端请用 deploy/docker-compose.frontend.yaml 或 deploy/split.sh 部署在另一处。
+#
+# 用法（在【项目根目录】执行）：
+#   docker compose -f deploy/docker-compose.backend.yaml up -d --build
+#
+# 依赖根目录 .env（与一体化部署共用），必填：DB_URL / DB_USERNAME / DB_PASSWORD
+# 额外可选：
+#   BACKEND_PORT              宿主机映射端口，默认 8082（仅供内网/反代访问，请勿直接暴露公网）
+#   CORS_ALLOWED_ORIGINS      浏览器【直连】后端时才需要，填前端精确来源；经 nginx 反代时留空
+#   SESSION_COOKIE_SECURE     HTTPS 部署设为 true
+#   SESSION_COOKIE_SAME_SITE  跨站直连场景需设为 none（且 SECURE=true）
+# =============================================================================
+name: new-api-stat-backend
+
+services:
+  backend:
+    build:
+      # context 用【仓库根目录】，dockerfile 用仓库内的相对路径，便于与前端保持一致的路径规则
+      context: ..
+      dockerfile: backend/Dockerfile.compose
+      args:
+        # context 是仓库根，源文件在 backend/ 下；一体化部署（context=backend/）时留空
+        BUILD_CONTEXT_ROOT: backend/
+    image: new-api-stat-backend:${IMAGE_TAG:-latest}
+    container_name: new-api-stat-backend
+    restart: unless-stopped
+    environment:
+      DB_URL: ${DB_URL:?请在 .env 中设置 DB_URL}
+      DB_USERNAME: ${DB_USERNAME:?请在 .env 中设置 DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD:?请在 .env 中设置 DB_PASSWORD}
+      DB_CONNECTION_INIT_SQL: "${DB_CONNECTION_INIT_SQL:-SET time_zone = '+08:00'}"
+      APP_TIME_ZONE: ${APP_TIME_ZONE:-Asia/Shanghai}
+      APP_ANALYTICS_ROLES: ${APP_ANALYTICS_ROLES:-10,100}
+      SERVER_PORT: 8082
+      SERVER_CONTEXT_PATH: ${SERVER_CONTEXT_PATH:-/new-api-stat-api}
+      # 默认留空=不启用跨域（前端经 nginx 同源反代，无需 CORS）
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      SESSION_TIMEOUT: ${SESSION_TIMEOUT:-30m}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      SESSION_COOKIE_SAME_SITE: ${SESSION_COOKIE_SAME_SITE:-lax}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+    ports:
+      # 前端在另一台机器时，这里必须对外（至少对内网）可达，前端 nginx 才能反代过来。
+      # 若前后端在同一台机器，建议改为 "127.0.0.1:8082:8082" 仅本机访问。
+      - "${BACKEND_PORT:-8082}:8082"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8082/new-api-stat-api/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s

@@ -1,0 +1,54 @@
+# new-api-stat 前端镜像（前后端分开部署版）
+#
+# 与 frontend/Dockerfile 的区别：nginx 配置改成模板 + 启动时渲染，
+# 使后端地址在【容器启动时】由环境变量 BACKEND_UPSTREAM 决定，
+# 而不是构建期写死 compose 服务名。因此同一个镜像可对接不同地址的后端，无需重建。
+#
+# 【构建上下文必须是仓库根目录】（需要同时读 frontend/ 源码与 deploy/frontend/ 下的模板）：
+#   docker build -f deploy/frontend/Dockerfile.split -t new-api-stat-web:latest .
+#
+# 运行：
+#   docker run -d --name new-api-stat-web -p 8080:80 \
+#     -e BACKEND_UPSTREAM=http://10.0.0.12:8082 \
+#     new-api-stat-web:latest
+
+# syntax=docker/dockerfile:1
+
+# ---- 构建阶段：Node 打包前端 ----
+FROM node:22-alpine AS build
+WORKDIR /app
+
+# 前端构建期就写进 JS 的路径前缀，必须与 nginx 的 location 前缀一致
+ARG VITE_BASE_PATH=/new-api-stat/
+ARG VITE_API_BASE_URL=/new-api-stat-api/api
+ENV VITE_BASE_PATH=$VITE_BASE_PATH
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+
+# 注意：下文 COPY 的源路径均相对【仓库根目录】
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+COPY frontend/ ./
+RUN npm run build
+
+# ---- 运行阶段：nginx 托管静态资源 + 反代后端 ----
+FROM nginx:stable-alpine
+
+# gettext 提供 envsubst
+RUN apk add --no-cache gettext
+
+# 静态资源
+COPY --from=build /app/new-api-stat /usr/share/nginx/html
+
+# nginx 配置模板 + 渲染脚本。
+# 模板不放在 /etc/nginx/templates（那里会被官方脚本无差别 envsubst，可能误伤 $host 等），
+# 而是由我们自己的脚本精确只替换 BACKEND_UPSTREAM。
+COPY deploy/frontend/nginx.split.conf.template /opt/new-api-stat/nginx.conf.template
+COPY deploy/frontend/render-nginx-conf.sh /docker-entrypoint.d/15-render-nginx-conf.sh
+RUN chmod +x /docker-entrypoint.d/15-render-nginx-conf.sh
+
+ENV TEMPLATE_FILE=/opt/new-api-stat/nginx.conf.template
+# 默认值仅作占位，实际请用 -e BACKEND_UPSTREAM=... 覆盖
+ENV BACKEND_UPSTREAM=http://new-api-stat-backend:8082
+
+EXPOSE 80
